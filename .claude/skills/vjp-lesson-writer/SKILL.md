@@ -160,7 +160,8 @@ npm run mark -- public/lessons/<courseSlug>/<NN>/image-N.png <x,y,w,h> [<x,y,w,h
 
 **トークンを節約するコツ**
 
-- **スクショは先生が撮る。Claudeは Chrome でScratchを操作して撮らない**(この方針は変えない)
+- **基本は先生が撮る。勝手に Chrome でScratchを操作して撮らない**
+  (ユーザーから明示的に「代わりにブラウザを操作してスクショを撮って」と頼まれた時だけ [vjp-browser-shot](../vjp-browser-shot/SKILL.md) を使う)
 - 画像を Read で開くのは、対応付けの時の**1回だけ**。対応が決まったらその場で赤枠まで付け、
   あとで同じ画像を開き直さない
 - 赤枠を付ける画像かどうかは、上の「付ける/付けない」で機械的に決める(迷って開き直さない)
