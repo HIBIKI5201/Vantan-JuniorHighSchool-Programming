@@ -13,9 +13,11 @@
   必ずそれに従うこと。
 - 本文の言い回し(トーン)は **[docs/writing-voice.md](docs/writing-voice.md)** に、
   既存資料を数えて抜き出してある。新しく書いた文章はこれと突き合わせること。
-- Claude Codeで書く場合は `.claude/skills/` のスキルを使う。
+- Claude Code / Antigravity (Gemini) で書く場合は `.claude/skills/` のスキルを使う
+  (Antigravity からは `.agents/skills.json` 経由で自動読み込みされ、ツール読み替えルールは `.agents/rules/claude-skills-compat.md` にある)。
   授業回は `vjp-lesson-writer`、用語ページは `vjp-wiki-term-writer`、
-  FireShotに増えるスクショを待ち受けて資料に取り込み続ける時は `vjp-shot-watch`。
+  FireShotに増えるスクショを待ち受けて資料に取り込み続ける時は `vjp-shot-watch`、
+  ユーザーから明示的にブラウザ操作でのScratch作成・撮影を頼まれた時は `vjp-browser-shot`。
   mainにPRしてマージする(公開する)時は `vjp-deploy`。
 - Notionから新しいコースを取り込む/更新する時は **[scripts/migrate-from-notion.mjs](scripts/migrate-from-notion.mjs)**
   を使う(使い方はスクリプト冒頭のコメントと `docs/content-notation.md` の最後を参照)。

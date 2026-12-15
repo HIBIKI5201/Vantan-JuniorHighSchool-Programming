@@ -36,6 +36,8 @@ editor/                        # 授業資料エディタの画面 (npm run writ
 └── skills/
     ├── vjp-lesson-writer/     # 授業回を書く時のClaude Code用スキル
     ├── vjp-wiki-term-writer/  # 用語ページを書く時のスキル
+    ├── vjp-shot-watch/        # FireShotに増えるスクショを待ち受けて取り込む時のスキル
+    ├── vjp-browser-shot/      # ブラウザ操作でScratch作成・撮影を代行する時のスキル
     └── vjp-deploy/            # mainにPRしてマージ(公開)する時のスキル
 ```
 
