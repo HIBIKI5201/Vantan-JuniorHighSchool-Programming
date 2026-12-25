@@ -34,16 +34,69 @@ const { Content, headings } = await render(lesson);
 const baseUrl = import.meta.env.BASE_URL;
 const hasHub = course?.data.hubLesson !== undefined;
 
+// ハブ形式のコース(体験授業など)では、ハブページ本文に並んだリンク順を
+// 授業の進行順として読み取り、上部の進捗バーと下部の「前へ / 次へ」ナビを自動生成する。
+interface FlowStep {
+	slug: string;
+	title: string;
+}
+let flowSteps: FlowStep[] = [];
+let currentStepIndex = -1;
+
+if (hasHub && course) {
+	const hubEntry = await getEntry("lessons", `${course.slug}/${course.data.hubLesson}`);
+	const courseLessons = (
+		await getCollection("lessons", (entry) => entry.data.course === course.slug && isPublished(entry))
+	);
+	const titleBySlug = new Map(
+		courseLessons.map((entry) => [entry.slug.split("/").slice(1).join("/"), entry.data.title])
+	);
+	if (hubEntry) {
+		const seen = new Set<string>();
+		const pattern = new RegExp(`/courses/${course.slug}/(\\d{2})/`, "g");
+		for (const m of hubEntry.body.matchAll(pattern)) {
+			const slug = m[1];
+			if (slug === course.data.hubLesson || seen.has(slug)) continue;
+			if (!titleBySlug.has(slug)) continue;
+			seen.add(slug);
+			flowSteps.push({ slug, title: titleBySlug.get(slug)! });
+		}
+	}
+	const currentLessonSlug = lesson.slug.split("/").slice(1).join("/");
+	currentStepIndex = flowSteps.findIndex((s) => s.slug === currentLessonSlug);
+}
+
+const prevStep = currentStepIndex > 0 ? flowSteps[currentStepIndex - 1] : undefined;
+const nextStep =
+	currentStepIndex >= 0 && currentStepIndex < flowSteps.length - 1
+		? flowSteps[currentStepIndex + 1]
+		: undefined;
+const progressPercent =
+	currentStepIndex >= 0 && flowSteps.length > 0
+		? Math.round(((currentStepIndex + 1) / flowSteps.length) * 100)
+		: 0;
+
 // 画面右の「もくじ」に並べる見出し。
 // 本文の一番最初のh1はページタイトルそのものなので、もくじには入れない
 // (クリックしても一番上に戻るだけで意味がないため)。
 const tocItems = headings
 	.filter((h) => h.depth <= 3 && h.slug)
 	.filter((h, i) => !(i === 0 && h.depth === 1));
-const showToc = tocItems.length >= 3;
+const showToc = tocItems.length >= 2;
 ---
 <Layout title={`${lesson.data.title} - ${course?.data.title ?? ""}`}>
 	<p class="back-link"><a href={`${baseUrl}courses/${course?.slug}/`}>← {course?.data.title} 一覧</a></p>
+	{hasHub && currentStepIndex >= 0 && (
+		<div class="flow-progress" aria-label="授業の進み具合">
+			<div class="flow-progress-meta">
+				<span class="flow-step-badge">STEP {currentStepIndex + 1} / {flowSteps.length}</span>
+				<span class="flow-step-label">{course?.data.title} の流れ</span>
+			</div>
+			<div class="flow-progress-track">
+				<div class="flow-progress-fill" style={`width: ${progressPercent}%`}></div>
+			</div>
+		</div>
+	)}
 	{lesson.data.status === "draft" && (
 		<aside class="draft-notice"><p class="aside-icon">🚧</p><p>このページは<strong>制作中</strong>です。公開サイトには出ていません(プレビューでのみ表示されます)。</p></aside>
 	)}
@@ -53,17 +106,39 @@ const showToc = tocItems.length >= 3;
 	<article>
 		<Content />
 	</article>
+	{hasHub && currentStepIndex >= 0 && (prevStep || nextStep) && (
+		<nav class="lesson-pager" aria-label="前後のページ">
+			{prevStep ? (
+				<a class="pager-card pager-prev" href={`${baseUrl}courses/${course!.slug}/${prevStep.slug}/`}>
+					<span class="pager-dir">← 前のページ</span>
+					<span class="pager-title">{prevStep.title}</span>
+				</a>
+			) : (
+				<span class="pager-spacer" />
+			)}
+			{nextStep ? (
+				<a class="pager-card pager-next" href={`${baseUrl}courses/${course!.slug}/${nextStep.slug}/`}>
+					<span class="pager-dir">次のページへ →</span>
+					<span class="pager-title">{nextStep.title}</span>
+				</a>
+			) : (
+				<a class="pager-card pager-next pager-finish" href={`${baseUrl}courses/${course!.slug}/`}>
+					<span class="pager-dir">お疲れさまでした！</span>
+					<span class="pager-title">{course!.data.title}のトップへ戻る</span>
+				</a>
+			)}
+		</nav>
+	)}
 	{hasHub && (
 		<a class="hub-return-button" href={`${baseUrl}courses/${course!.slug}/`}>
-			<span data-back-label>← {course!.data.title}に戻る</span>
+			<span data-back-label>← {course!.data.title}トップ（お品書き）に戻る</span>
 		</a>
 	)}
 	{hasHub && (
 		<script is:inline>
 			// ハブ形式のコース(体験授業など)のページは、他のコースからリンクで飛んでくることがある
 			// (例: 各期の#0から「先生の自己紹介」)。その時に「体験授業に戻る」だと元の場所に戻れないので、
-			// サイト内から来た時だけ「戻る」ボタンにして、ブラウザの戻ると同じ動きにする。
-			// URLを直接開いた時など、戻り先が無い時は今まで通りハブのページへのリンクのまま。
+			// 別コースから来た時だけ「戻る」ボタンにして、ブラウザの戻ると同じ動きにする。
 			(() => {
 				let from;
 				try {
@@ -71,6 +146,8 @@ const showToc = tocItems.length >= 3;
 				} catch {}
 				if (!from || from.origin !== location.origin || from.pathname === location.pathname) return;
 				if (history.length < 2) return;
+				const currentCoursePrefix = location.pathname.replace(/[^/]+\/?$/, "");
+				if (from.pathname.startsWith(currentCoursePrefix)) return;
 				document.querySelectorAll(".hub-return-button, .back-link a").forEach((a) => {
 					const label = a.querySelector("[data-back-label]") ?? a;
 					label.textContent = "← 戻る";
@@ -105,26 +182,132 @@ const showToc = tocItems.length >= 3;
 		color: var(--color-accent-ink);
 	}
 
+	.flow-progress {
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		padding: 0.7rem 1rem;
+		margin: 0.75rem 0 1.5rem;
+		box-shadow: var(--shadow-sm);
+	}
+
+	.flow-progress-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.45rem;
+	}
+
+	.flow-step-badge {
+		font-size: 0.76rem;
+		font-weight: 900;
+		letter-spacing: 0.04em;
+		padding: 0.15rem 0.65rem;
+		border-radius: 999px;
+		background: var(--color-accent);
+		color: white;
+	}
+
+	.flow-step-label {
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--color-text-muted);
+	}
+
+	.flow-progress-track {
+		width: 100%;
+		height: 7px;
+		border-radius: 999px;
+		background: var(--color-surface-2);
+		overflow: hidden;
+	}
+
+	.flow-progress-fill {
+		height: 100%;
+		border-radius: 999px;
+		background: linear-gradient(90deg, var(--color-accent) 0%, #34b37e 100%);
+		transition: width 0.25s ease;
+	}
+
+	.lesson-pager {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.85rem;
+		margin: 3rem 0 1rem;
+	}
+
+	@media (max-width: 560px) {
+		.lesson-pager {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.pager-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		padding: 0.95rem 1.15rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		text-decoration: none;
+		color: var(--color-text);
+		box-shadow: var(--shadow-sm);
+		transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+	}
+
+	.pager-card:hover {
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--color-accent);
+	}
+
+	.pager-next {
+		text-align: right;
+		background: var(--color-accent-soft);
+		border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+	}
+
+	.pager-finish {
+		background: color-mix(in srgb, #34b37e 14%, var(--color-surface));
+		border-color: color-mix(in srgb, #34b37e 55%, var(--color-border));
+	}
+
+	.pager-dir {
+		font-size: 0.76rem;
+		font-weight: 700;
+		color: var(--color-accent-ink);
+	}
+
+	.pager-title {
+		font-size: 0.98rem;
+		font-weight: 900;
+		line-height: 1.35;
+	}
+
 	.hub-return-button {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		margin: 3rem 0 1rem;
-		padding: 1.1rem 1.5rem;
-		background: var(--color-accent);
-		color: white;
+		margin: 1rem 0 1rem;
+		padding: 0.85rem 1.25rem;
+		background: var(--color-surface);
+		color: var(--color-text-muted);
+		border: 1px solid var(--color-border);
 		font-weight: 700;
-		font-size: 1.05rem;
+		font-size: 0.92rem;
 		text-decoration: none;
-		border-radius: var(--radius-lg);
-		box-shadow: var(--shadow-md);
-		transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-sm);
+		transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 	}
 
 	.hub-return-button:hover {
-		transform: translateY(-2px);
-		box-shadow: var(--shadow-lg);
-		filter: brightness(1.08);
+		transform: translateY(-1px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--color-accent);
+		color: var(--color-accent-ink);
 	}
 
 	/* ---------- 画面右のもくじ ---------- */
