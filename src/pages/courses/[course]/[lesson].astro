@@ -123,16 +123,11 @@ const showToc = tocItems.length >= 2;
 				</a>
 			) : (
 				<a class="pager-card pager-next pager-finish" href={`${baseUrl}courses/${course!.slug}/`}>
-					<span class="pager-dir">お疲れさまでした！</span>
-					<span class="pager-title">{course!.data.title}のトップへ戻る</span>
+					<span class="pager-dir">クリア！</span>
+					<span class="pager-title">おつかれさま！（トップへ）</span>
 				</a>
 			)}
 		</nav>
-	)}
-	{hasHub && (
-		<a class="hub-return-button" href={`${baseUrl}courses/${course!.slug}/`}>
-			<span data-back-label>← {course!.data.title}トップ（お品書き）に戻る</span>
-		</a>
 	)}
 	{hasHub && (
 		<script is:inline>
